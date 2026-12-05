@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -99,3 +99,16 @@ def empty_trash(db: Session, user: User) -> None:
     for note in db.scalars(_trashed_notes(user)).all():
         db.delete(note)
     db.commit()
+
+def purge_old_trash(db: Session, days: int = 30) -> int:
+    """Permanently delete notes (all users) trashed more than `days` days ago."""
+    if days < 0:
+        raise ValueError("days must be zero or greater")
+    cutoff = _utcnow() - timedelta(days=days)
+    old = db.scalars(
+        select(Note).where(Note.deleted_at.is_not(None), Note.deleted_at < cutoff)
+    ).all()
+    for note in old:
+        db.delete(note)
+    db.commit()
+    return len(old)
